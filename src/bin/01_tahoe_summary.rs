@@ -16,7 +16,10 @@ use rayon::prelude::*;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-const BASE: &str = "https://huggingface.co/datasets/tahoebio/Tahoe-100M/resolve/refs%2Fconvert%2Fparquet/pseudobulk_differential_expression/train/";
+/// Revision of the Parquet conversion branch (refs/convert/parquet) of tahoebio/Tahoe-100M that was read for this study.
+/// The environment variable TAHOE_REVISION selects another revision.
+const REVISION: &str = "3fca68853a9ff3c40302b1e359ef73fc7a032cd3";
+fn base() -> String { format!("https://huggingface.co/datasets/tahoebio/Tahoe-100M/resolve/{}/pseudobulk_differential_expression/train/", std::env::var("TAHOE_REVISION").unwrap_or(REVISION.to_string())) }
 const CUTS: [f32; 5] = [0.25, 0.5, 0.75, 1.0, 1.5];
 const COLS: [&str; 9] = ["gene_name", "baseMean", "log2FoldChange", "stat", "padj", "plate", "drug", "concentration", "Cell_Name_Vevo"];
 
@@ -54,7 +57,7 @@ fn fl<'a>(b: &'a RecordBatch, n: &str) -> Result<&'a Float32Array> {
 fn shard(i: usize, out: &str, keep: &HashSet<String>, full: &HashSet<String>, cli: &reqwest::blocking::Client) -> Result<usize> {
     let dc = format!("{out}/c{i:04}.parquet");
     if std::path::Path::new(&dc).exists() { return Ok(0); }
-    let bytes = cli.get(format!("{BASE}{i:04}.parquet")).send()?.error_for_status()?.bytes()?;
+    let bytes = cli.get(format!("{}{i:04}.parquet", base())).send()?.error_for_status()?.bytes()?;
     let bld = ParquetRecordBatchReaderBuilder::try_new(bytes)?;
     let sch = bld.parquet_schema();
     let idx: Vec<usize> = COLS.iter().map(|c| sch.columns().iter().position(|x| x.name() == *c).unwrap()).collect();

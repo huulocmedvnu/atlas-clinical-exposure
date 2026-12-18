@@ -137,3 +137,53 @@ pub fn exposure_tier(dose: f64, cmax: f64, cmax_u: f64) -> (u8, f64) {
     let t = if r <= tol { 1 } else if dose * fum / cmax_u <= tol { 2 } else if r <= 10.0 * tol { 3 } else { 4 };
     (t, (1.0 / r).powi(2).min(1.0))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn close(a: f64, b: f64, tol: f64) -> bool { (a - b).abs() <= tol }
+
+    #[test]
+    fn median_and_quantile() {
+        assert_eq!(med(&[3.0, 1.0, 2.0]), 2.0);
+        assert_eq!(med(&[4.0, 1.0, 2.0, 3.0]), 2.5);
+        assert!(close(quantile(&[1.0, 2.0, 3.0, 4.0, 5.0], 0.5), 3.0, 1e-12));
+    }
+    #[test]
+    fn normal_and_t_tails() {
+        assert!(close(norm_sf(1.959964), 0.025, 1e-6));
+        assert!(close(t_two_sided(2.228139, 10.0), 0.05, 1e-6));
+        assert!(t_two_sided(f64::NAN, 10.0).is_nan());
+    }
+    #[test]
+    fn correlations() {
+        let a = [1.0, 2.0, 3.0, 4.0, 5.0];
+        assert!(close(pearson(&a, &[2.0, 4.0, 6.0, 8.0, 10.0]), 1.0, 1e-12));
+        assert!(close(spearman(&a, &[1.0, 8.0, 27.0, 64.0, 125.0]).0, 1.0, 1e-12));
+        assert!(close(spearman(&a, &[5.0, 4.0, 3.0, 2.0, 1.0]).0, -1.0, 1e-12));
+    }
+    #[test]
+    fn fisher_exact_tea_tasting() {
+        // 2 x 2 table 3, 1, 1, 3: two-sided P = 34/70
+        let r = fisher(3, 1, 1, 3);
+        assert!(close(r.1, 34.0 / 70.0, 1e-9), "two-sided P {}", r.1);
+    }
+    #[test]
+    fn benjamini_hochberg() {
+        let q = bh(&[0.01, 0.02, 0.03, 0.04]);
+        for v in q { assert!(close(v, 0.04, 1e-12)); }
+    }
+    #[test]
+    fn auroc_of_separated_groups() {
+        assert!(close(auroc(&[3.0, 4.0, 5.0], &[0.0, 1.0, 2.0]), 1.0, 1e-12));
+        assert!(close(auroc(&[0.0, 1.0, 2.0], &[3.0, 4.0, 5.0]), 0.0, 1e-12));
+    }
+    #[test]
+    fn exposure_tiers() {
+        // unbound Cmax 1 uM, total Cmax 10 uM
+        assert_eq!(exposure_tier(0.5, 10.0, 1.0).0, 1);
+        assert_eq!(exposure_tier(5000.0, 10.0, 1.0).0, 4);
+        let t: Vec<u8> = [0.05, 0.5, 5.0, 50.0, 500.0].iter().map(|d| exposure_tier(*d, 10.0, 1.0).0).collect();
+        assert!(t.windows(2).all(|w| w[0] <= w[1]), "tiers not monotone in dose: {t:?}");
+    }
+}

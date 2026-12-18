@@ -14,7 +14,7 @@ use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
 use parquet::arrow::ProjectionMask;
 use rayon::prelude::*;
 use serde_json::{json, Map, Value};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::sync::Mutex;
@@ -109,8 +109,16 @@ fn main() -> Result<()> {
     let mut res = Map::new();
     // ---------- inputs
     let drugs: Vec<Drug> = load_tahoe_compounds(inp)?.into_iter().map(|c| Drug { name: c.name, cmax: c.cmax, cmax_u: c.cmax_u, moa: c.moa, generic: c.generic, inert: c.inert, full: c.full, moa_use: c.moa_use, src: c.src }).collect();
-    let didx: HashMap<&str, u16> = drugs.iter().enumerate().map(|(i, d)| (d.name.as_str(), i as u16)).collect();
+    let didx: BTreeMap<&str, u16> = drugs.iter().enumerate().map(|(i, d)| (d.name.as_str(), i as u16)).collect();
     let (lines, plates, genes) = (Mutex::new(Intern::default()), Mutex::new(Intern::default()), Mutex::new(Intern::default()));
+    // Identifiers of cell lines, plates and genes are assigned in the sorted order of their names before the parallel
+    // readers start. Sums and output rows then follow the same order in every run.
+    { let names = |kind: &str, col: &str| -> Result<BTreeSet<String>> { list(p2, kind).par_iter().map(|f| -> Result<BTreeSet<String>> {
+          let mut s = BTreeSet::new(); for b in read(f, &[col])? { let a = sc(&b, col)?; for r in 0..b.num_rows() { if !s.contains(a.value(r)) { s.insert(a.value(r).to_string()); } } } Ok(s)
+      }).try_reduce(BTreeSet::new, |mut a, b| { a.extend(b); Ok(a) }) };
+      for x in names("c", "Cell_Name_Vevo")? { lines.lock().unwrap().get(&x); }
+      for x in names("c", "plate")? { plates.lock().unwrap().get(&x); }
+      let mut g = names("g", "gene_name")?; g.extend(names("f", "gene_name")?); for x in g { genes.lock().unwrap().get(&x); } }
 
     // ---------- per-contrast counts
     struct CRow { drug: u16, dose: u8, line: u16, plate: u16, n: [f64; 5] }
@@ -132,11 +140,11 @@ fn main() -> Result<()> {
     let nl = lines.lock().unwrap().names.len();
     eprintln!("contrast rows {} lines {} [{:.0}s]", crow.len(), nl, t0.elapsed().as_secs_f64());
     // inert floor per plate x line and cut
-    let mut fl: HashMap<(u16, u16), [Vec<f64>; 5]> = HashMap::new();
+    let mut fl: BTreeMap<(u16, u16), [Vec<f64>; 5]> = BTreeMap::new();
     for r in crow.iter().filter(|r| drugs[r.drug as usize].inert) { let e = fl.entry((r.plate, r.line)).or_default(); for k in 0..5 { e[k].push(r.n[k]) } }
-    let floor: HashMap<(u16, u16), [f64; 5]> = fl.into_iter().map(|(k, v)| { let mut o = [0.0; 5]; for c in 0..5 { o[c] = quantile(&v[c], 0.95) } (k, o) }).collect();
+    let floor: BTreeMap<(u16, u16), [f64; 5]> = fl.into_iter().map(|(k, v)| { let mut o = [0.0; 5]; for c in 0..5 { o[c] = quantile(&v[c], 0.95) } (k, o) }).collect();
     #[derive(Default, Clone)] struct Acc { n: [f64; 5], ex: [f64; 5], c: f64 }
-    let (mut kf, mut ka): (HashMap<Key, Acc>, HashMap<Key, Acc>) = (HashMap::new(), HashMap::new());
+    let (mut kf, mut ka): (BTreeMap<Key, Acc>, BTreeMap<Key, Acc>) = (BTreeMap::new(), BTreeMap::new());
     for r in &crow {
         let key = (r.drug, r.dose, r.line);
         let e = ka.entry(key).or_default(); e.c += 1.0; for k in 0..5 { e.n[k] += r.n[k] }
@@ -145,7 +153,7 @@ fn main() -> Result<()> {
     for m in [&mut kf, &mut ka] { for e in m.values_mut() { for k in 0..5 { e.n[k] /= e.c; e.ex[k] /= e.c } } }
     let ln = lines.lock().unwrap().names.clone();
     res.insert("data".into(), json!({"summary_files": cfiles.len(), "contrast_rows_by_plate": crow.len(), "contrasts": ka.len(), "cell_lines": nl,
-        "compounds": ka.keys().map(|k| k.0).collect::<HashSet<_>>().len(), "plates": plates.lock().unwrap().names.len(), "plate_line_floors": floor.len(),
+        "compounds": ka.keys().map(|k| k.0).collect::<BTreeSet<_>>().len(), "plates": plates.lock().unwrap().names.len(), "plate_line_floors": floor.len(),
         "inert_median_n_de_by_dose": (0..3u8).map(|d| jnum(med(&crow.iter().filter(|r| drugs[r.drug as usize].inert && r.dose == d).map(|r| r.n[3]).collect::<Vec<_>>()))).collect::<Vec<_>>(),
         "all_median_n_de_by_dose": (0..3u8).map(|d| jnum(med(&ka.iter().filter(|(k, _)| k.1 == d).map(|(_, e)| e.n[3]).collect::<Vec<_>>()))).collect::<Vec<_>>()}));
 
@@ -166,7 +174,7 @@ fn main() -> Result<()> {
     {
         let is_m = |r: &&(usize, f64, f64, f64)| drugs[r.0].src == "liston" && drugs[r.0].pk();
         let m: Vec<&(usize, f64, f64, f64)> = ds.iter().filter(is_m).collect(); let o: Vec<&(usize, f64, f64, f64)> = ds.iter().filter(|r| !is_m(r)).collect();
-        let cls: HashSet<&str> = m.iter().map(|r| drugs[r.0].moa.as_str()).filter(|s| *s != "unclear").collect();
+        let cls: BTreeSet<&str> = m.iter().map(|r| drugs[r.0].moa.as_str()).filter(|s| *s != "unclear").collect();
         let oc: Vec<&(usize, f64, f64, f64)> = o.iter().cloned().filter(|r| cls.contains(drugs[r.0].moa.as_str())).collect();
         let col = |v: &Vec<&(usize, f64, f64, f64)>, k: usize| -> Vec<f64> { v.iter().map(|r| match k { 1 => r.1, 2 => r.2, _ => r.3 }).filter(|x| x.is_finite()).collect() };
         let test = |x: &Vec<&(usize, f64, f64, f64)>, k: usize| { let (a, b) = (col(&m, k), col(x, k)); json!({"ks_p": jnum(ks_2samp(&a, &b).1), "mann_whitney_p": jnum(mann_whitney(&a, &b).1)}) };
@@ -185,8 +193,8 @@ fn main() -> Result<()> {
     drop(w);
 
     // ---------- DE gene sets (level = highest |log2FC| cutoff passed), union over plates
-    let sets: HashMap<Key, Vec<u32>> = list(p2, "g").par_iter().map(|f| -> Result<HashMap<Key, Vec<u32>>> {
-        let (mut gc, mut lc) = (Cache::new(&genes), Cache::new(&lines)); let mut m: HashMap<Key, Vec<u32>> = HashMap::new();
+    let sets: BTreeMap<Key, Vec<u32>> = list(p2, "g").par_iter().map(|f| -> Result<BTreeMap<Key, Vec<u32>>> {
+        let (mut gc, mut lc) = (Cache::new(&genes), Cache::new(&lines)); let mut m: BTreeMap<Key, Vec<u32>> = BTreeMap::new();
         for b in read(f, &["drug", "concentration", "Cell_Name_Vevo", "gene_name", "log2FoldChange"])? {
             let (dr, co, li, ge, lf) = (sc(&b, "drug")?, fc(&b, "concentration")?, sc(&b, "Cell_Name_Vevo")?, sc(&b, "gene_name")?, fc(&b, "log2FoldChange")?);
             for r in 0..b.num_rows() {
@@ -196,8 +204,8 @@ fn main() -> Result<()> {
             }
         }
         Ok(m)
-    }).try_reduce(HashMap::new, |mut a, b| { for (k, v) in b { a.entry(k).or_default().extend(v) } Ok(a) })?;
-    let sets: HashMap<Key, Vec<u32>> = sets.into_par_iter().map(|(k, mut v)| {
+    }).try_reduce(BTreeMap::new, |mut a, b| { for (k, v) in b { a.entry(k).or_default().extend(v) } Ok(a) })?;
+    let sets: BTreeMap<Key, Vec<u32>> = sets.into_par_iter().map(|(k, mut v)| {
         v.sort_unstable(); let mut o: Vec<u32> = Vec::with_capacity(v.len());
         for x in v { if let Some(l) = o.last_mut() { if *l >> 3 == x >> 3 { *l = x; continue } } o.push(x) }
         (k, o)
@@ -207,7 +215,7 @@ fn main() -> Result<()> {
     let set_at = |k: &Key, cut: usize| -> Vec<u32> { sets.get(k).unwrap_or(&empty).iter().filter(|x| (**x & 7) as usize >= cut).map(|x| x >> 3).collect() };
 
     // ---------- sweep: cut x basis x PK set x stratum
-    let has = |m: &HashMap<Key, Acc>, i: u16| (0..nl as u16).any(|l| m.contains_key(&(i, 2, l)));
+    let has = |m: &BTreeMap<Key, Acc>, i: u16| (0..nl as u16).any(|l| m.contains_key(&(i, 2, l)));
     let pk: Vec<u16> = (0..drugs.len() as u16).filter(|&i| drugs[i as usize].pk() && has(&kf, i)).collect();
     let pkall: Vec<u16> = (0..drugs.len() as u16).filter(|&i| drugs[i as usize].pk() && has(&ka, i)).collect();
     let mut w = out(od, "sweep.tsv", "cut\tbasis\tpk_set\tstratum\tn_compounds\tshare_lowest_dose_above\tshare_5uM_above_10x\tde_share_above\tde_share_above_lo\tde_share_above_hi\texcess_share_above\texcess_share_above_lo\texcess_share_above_hi\tn_floor_compounds\trecovery_n_compounds\trecovery_median_ratio\trecovery_share_ratio_le_0.5\trecovery_median_gene_share")?;
@@ -232,11 +240,11 @@ fn main() -> Result<()> {
             per.push((i, r, s));
         }
         // per-drug totals for the share of DE calls from unreachable doses
-        let tot = |m: &HashMap<Key, Acc>, ex: bool| -> HashMap<u16, (f64, f64)> { let mut t: HashMap<u16, (f64, f64)> = HashMap::new();
+        let tot = |m: &BTreeMap<Key, Acc>, ex: bool| -> BTreeMap<u16, (f64, f64)> { let mut t: BTreeMap<u16, (f64, f64)> = BTreeMap::new();
             for (k, e) in m { let d = &drugs[k.0 as usize]; if !d.pk() { continue } let v = if ex { e.ex[cut] } else { e.n[cut] };
                 let x = t.entry(k.0).or_default(); x.1 += v; if !d.reach(b, k.1 as usize) { x.0 += v } } t };
         let (ta, tf) = (tot(&ka, false), tot(&kf, true));
-        let share = |t: &HashMap<u16, (f64, f64)>, sub: &[u16], rng: &mut Rng| -> (f64, f64, f64) {
+        let share = |t: &BTreeMap<u16, (f64, f64)>, sub: &[u16], rng: &mut Rng| -> (f64, f64, f64) {
             let v: Vec<(f64, f64)> = sub.iter().filter_map(|i| t.get(i).cloned()).collect(); if v.is_empty() { return (f64::NAN, f64::NAN, f64::NAN) }
             let f = |x: &[(f64, f64)]| x.iter().map(|p| p.0).sum::<f64>() / x.iter().map(|p| p.1).sum::<f64>();
             let bs: Vec<f64> = (0..2000).map(|_| { let s: Vec<(f64, f64)> = (0..v.len()).map(|_| v[(rng.next() % v.len() as u64) as usize]).collect(); f(&s) }).collect();
@@ -284,13 +292,13 @@ fn main() -> Result<()> {
     }
 
     // ---------- cross-mechanism overlap of high-dose-only genes (|log2FC| >= 1), unbound and FBS basis, by stratum
-    let stress: Vec<(String, HashSet<u32>)> = {
-        let mut m: Vec<(String, HashSet<u32>)> = vec![]; let mut g = genes.lock().unwrap();
+    let stress: Vec<(String, BTreeSet<u32>)> = {
+        let mut m: Vec<(String, BTreeSet<u32>)> = vec![]; let mut g = genes.lock().unwrap();
         for l in std::fs::read_to_string(format!("{inp}/gene_sets/stress.tsv"))?.lines() { let f: Vec<&str> = l.split('\t').collect(); if f.len() < 2 { continue }
-            let id = g.get(f[1]); match m.iter_mut().find(|x| x.0 == f[0]) { Some(x) => { x.1.insert(id); } None => m.push((f[0].to_string(), HashSet::from([id]))) } }
-        let all: HashSet<u32> = m.iter().flat_map(|x| x.1.iter().cloned()).collect(); m.push(("ANY_STRESS".into(), all)); m
+            let id = g.get(f[1]); match m.iter_mut().find(|x| x.0 == f[0]) { Some(x) => { x.1.insert(id); } None => m.push((f[0].to_string(), BTreeSet::from([id]))) } }
+        let all: BTreeSet<u32> = m.iter().flat_map(|x| x.1.iter().cloned()).collect(); m.push(("ANY_STRESS".into(), all)); m
     };
-    let mut seen = HashSet::new();
+    let mut seen = BTreeSet::new();
     let a3d: Vec<u16> = pkall.iter().cloned().filter(|&i| { let d = &drugs[i as usize]; d.src == "liston" && d.moa != "unclear" && seen.insert(d.generic.clone()) }).collect();
     let mut wp = out(od, "overlap_pairs.tsv", "basis\tstratum\tline\tdrug_a\tdrug_b\tmoa_a\tmoa_b\tj_high_only\tj_low\tn_high_a\tn_high_b\tn_low_a\tn_low_b")?;
     let mut wu = out(od, "overlap_sets.tsv", "basis\tstratum\tdrug\tline\tn_low\tn_high_only\tn_shared\tn_5uM")?;
@@ -310,7 +318,7 @@ fn main() -> Result<()> {
                 us.push(u);
             }
         }
-        let (mut jh, mut jl) = (vec![], vec![]); let mut dset = HashSet::new(); let mut lset = HashSet::new();
+        let (mut jh, mut jl) = (vec![], vec![]); let mut dset = BTreeSet::new(); let mut lset = BTreeSet::new();
         for (x, u) in us.iter().enumerate() { for v in &us[x + 1..] {
             let (da, db) = (&drugs[u.d as usize], &drugs[v.d as usize]);
             if u.l != v.l || da.moa == db.moa || u.hi.len().min(v.hi.len()).min(u.lo.len()).min(v.lo.len()) < 10 { continue }
@@ -334,7 +342,7 @@ fn main() -> Result<()> {
 
     // ---------- full vectors: signatures for the patient comparison and mechanism discriminability
     let fd: Vec<u16> = (0..drugs.len() as u16).filter(|&i| drugs[i as usize].full).collect();
-    let fpos: HashMap<u16, usize> = fd.iter().enumerate().map(|(k, &i)| (i, k)).collect();
+    let fpos: BTreeMap<u16, usize> = fd.iter().enumerate().map(|(k, &i)| (i, k)).collect();
     struct FR { f: u8, dose: u8, line: u16, gene: u32, lfc: f32, padj: f32 }
     let frows: Vec<Vec<FR>> = list(p2, "f").par_iter().map(|f| -> Result<Vec<FR>> {
         let (mut gc, mut lc) = (Cache::new(&genes), Cache::new(&lines)); let mut v = Vec::new();
@@ -414,7 +422,7 @@ fn main() -> Result<()> {
         let half = vec![0.5; ok.len()];
         let mut m = Map::new();
         m.insert("n_lines".into(), json!(ok.len())); m.insert("n_drugs".into(), json!(mu.len())); m.insert("median_genes".into(), jnum(med(&ngenes)));
-        let mut cl: HashMap<&str, usize> = HashMap::new(); for &k in &mu { *cl.entry(drugs[fd[k] as usize].moa.as_str()).or_default() += 1 }
+        let mut cl: BTreeMap<&str, usize> = BTreeMap::new(); for &k in &mu { *cl.entry(drugs[fd[k] as usize].moa.as_str()).or_default() += 1 }
         m.insert("classes".into(), json!(cl));
         for d in 0..3 { m.insert(format!("dose_{}", DOSES[d]), json!({"median_auroc": jnum(med(&col(d, 0))), "auroc_q1": jnum(quantile(&col(d, 0), 0.25)), "auroc_q3": jnum(quantile(&col(d, 0), 0.75)),
             "auroc_vs_half_p": jnum(wilcoxon(&col(d, 0), &half).0), "median_within": jnum(med(&col(d, 1))), "median_between": jnum(med(&col(d, 2)))})); }

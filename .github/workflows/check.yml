@@ -1,0 +1,16 @@
+name: check
+on: [push, pull_request]
+jobs:
+  build-test-rerun:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install cmake
+        run: sudo apt-get update && sudo apt-get install -y cmake
+      - uses: Swatinem/rust-cache@v2
+      - name: Unit tests
+        run: cargo test --release
+      - name: Rerun the steps whose inputs are in the repository
+        run: ./run_all.sh
+      - name: Compare with the committed results
+        run: python3 scripts/check_results.py

@@ -26,6 +26,7 @@ value was used (see the column `note`).
 | GSE119262, GSE192464, GSE93204, GSE58837 | GEO series matrix files | `raw/geo/<accession>_series_matrix.txt.gz` |
 | GSE153470 | GEO supplementary file `GSE153470_Matrix_normalized_illu_GEX-FAIMoS81pairs.txt.gz` | `raw/geo/GSE153470_norm.txt.gz` |
 | GSE341672 | GEO supplementary file `GSE341672_MEDIOLA_gene_counts.tsv.gz` | `raw/geo/GSE341672_counts.tsv.gz` |
+| GSE341672 | GEO series matrix (sample annotation with the quality flag of each library) | `raw/geo/GSE341672_series_matrix.txt.gz` |
 | GPL6104, GPL6244, GPL6480, GPL10558 | GEO platform annotation files (`.annot.gz`) | `raw/geo/` |
 
 `scripts/download_data.sh` fetches the GEO files and, with the argument `h5ad`, the sci-Plex 3 file.
@@ -45,6 +46,7 @@ f1f9de2c4d309c950ea391361ad49a5fb62cd4d1f9d665ca442c29e1af18cf78  geo/GSE119262_
 3c0daa1bdbd13c36519e828a2dce52fc60be09ffa9ba425899b5cc8cc08ad3fb  geo/GSE153470_norm.txt.gz
 07e3c0a31f3e5bab327ca9ce265d6f52e851cf09a612f0bc2035f7c6c5c1520c  geo/GSE192464_series_matrix.txt.gz
 67dc1d92ac58b469e4fc472fa49adb5dffcedb5d38b06fe2bbc44e794f440442  geo/GSE341672_counts.tsv.gz
+68940f370e69ae0e32f1b10a0e47684aa8bbec23a74b55cb847ca11e5fda7697  geo/GSE341672_series_matrix.txt.gz
 254ef44286bb5e8bec7462aea7d1c56a22799cf38fb21d45abb77d74f263e62c  geo/GSE58837_series_matrix.txt.gz
 158c07898de101c71b0b3a429721bcc81bbd9d5122d44a12aa2673972bf72aae  geo/GSE93204_series_matrix.txt.gz
 792d88709065f0edb49cbf675bef89664588f02d79906821d99e1d87eaaa1b74  ../data/processed/tahoe_signatures.tsv.gz

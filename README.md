@@ -27,12 +27,6 @@ atlas release and are flagged in the column `in_de_results`. Different salt form
 | `w_pk` | optional weight min(1, (unbound Cmax / dose)^2). It has not been evaluated in model training |
 | `in_de_results` | whether the compound has differential expression results in the atlas release |
 
-## Licence
-
-The code is released under the MIT licence (`LICENSE`). The data tables created in this study (`data/pk`, the exposure tier table,
-the result tables and the figure source data in `results/`) are released under CC0 1.0 (`LICENSE-DATA`). Files derived from
-third-party resources keep the terms of their sources, which are listed in `data/README_DATA.md`.
-
 ## Layout
 
 - `ANALYSIS_PLAN.md` definitions, thresholds and decision rules, with the outcome of every rule.
@@ -47,6 +41,7 @@ third-party resources keep the terms of their sources, which are listed in `data
 - `scripts/response_model.py` (additional analysis, not reported in the article) response model by exposure tier and after removal of tiers from training (PyTorch).
 - `scripts/plot_figures.py` Figures 1 to 6 and their source data. `scripts/download_data.sh` public input files.
   `scripts/match_liston_davis.py` and `scripts/curate_pk_tables.py` document how the tables in `data/pk` were derived.
+  `scripts/check_results.py` compares regenerated results with the committed ones.
 - `data/pk/` curated Cmax and protein binding, mechanism classes and inert reference compounds. `data/gene_sets/` Hallmark gene sets.
   `data/processed/` compact inputs. `data/README_DATA.md` sources and checksums.
 - `results/` tier table, `table1` to `table3` CSV files, `figure_source_data/`, `metrics/` (all statistics per analysis),
@@ -55,13 +50,19 @@ third-party resources keep the terms of their sources, which are listed in `data
 
 ## Running
 
-Requirements: a recent stable Rust toolchain (tested with 1.99) and `cmake` (HDF5 is compiled from source). Figures need Python with `plotly`, `kaleido`,
-`pandas`, and `rsvg-convert`. The code runs on macOS (Apple silicon) and Linux. Only the additional response model needs PyTorch.
+Requirements: Rust 1.99.0 (selected by `rust-toolchain.toml`, crate versions fixed by `Cargo.lock`) and `cmake` (HDF5 is compiled
+from source). Figures need Python 3.12 with the packages of `requirements.txt` and `rsvg-convert`. The code runs on macOS
+(Apple silicon) and Linux. Only the additional response model needs PyTorch.
 
 ```
-./run_all.sh
+scripts/download_data.sh             # patient cohorts from GEO, about 150 MB
+./run_all.sh stream                  # all steps, with the Tahoe-100M table read from Hugging Face
+python3 scripts/check_results.py     # compares the new results with the committed ones
+pip install -r requirements.txt
 python3 scripts/plot_figures.py
 ```
+
+`./run_all.sh` without an argument skips the reading of the Tahoe-100M table.
 
 `run_all.sh` uses what is present and keeps the committed results for steps whose inputs are absent:
 
@@ -69,16 +70,22 @@ python3 scripts/plot_figures.py
 |---|---|---|
 | sci-Plex 3 differential expression and power | per-well sums, `data/processed/sciplex3_pseudobulk` | yes |
 | exposure tiers, Tables 1 to 3 | `data/pk`, `results/` | yes |
-| patient cohorts | `raw/geo` (about 120 MB) and `data/processed/tahoe_signatures.tsv.gz` | after `scripts/download_data.sh` |
+| patient cohorts | `raw/geo` (about 150 MB) and `data/processed/tahoe_signatures.tsv.gz` | after `scripts/download_data.sh` |
 | Tahoe-100M exposure analysis | `work/tahoe_summary` (about 1.1 GB) | after `./run_all.sh stream` |
 | additional analysis: malignant cells of single-cell patient cohorts | sums per sample, `data/processed/single_cell` | yes (rebuilt from raw files by `./run_all.sh cells`) |
 | additional analysis: response model | `work/tahoe_profiles` (about 1.4 GB) and PyTorch | after `./run_all.sh model` |
 | sci-Plex 3 per-well sums from single cells | `raw/sciplex3.h5ad` (2.5 GB) | after `scripts/download_data.sh h5ad` |
 
-`./run_all.sh stream` reads the 1,026 parts of the Tahoe-100M table over HTTP and stores only the summaries.
-Confidence intervals use fixed random streams, and repeated runs give the same values on both platforms up to
-floating-point rounding. The order of rows in some supporting tables can differ between runs.
+`./run_all.sh stream` reads the 1,026 parts of the Tahoe-100M table over HTTP and stores only the summaries. The parts are
+read at a fixed revision of the Parquet conversion branch of the dataset (`REVISION` in `src/bin/01_tahoe_summary.rs`).
+The environment variable `TAHOE_REVISION` selects another revision if Hugging Face no longer serves this one.
+Confidence intervals use fixed random streams. `scripts/check_results.py` compares every statistic in `results/metrics`,
+`final_metrics.json` and the table CSV files with the committed values and allows for floating-point rounding between
+platforms. `cargo test --release` runs the unit tests of the shared statistics. Both checks run on every push
+(`.github/workflows/check.yml`).
 
 ## Licence
 
-MIT for the code (see `LICENSE`). The curated tables are derived from the cited sources (see `data/README_DATA.md`).
+The code is released under the MIT licence (`LICENSE`). The data tables created in this study (`data/pk`, the exposure tier table,
+the result tables and the figure source data in `results/`) are released under CC0 1.0 (`LICENSE-DATA`). Files derived from
+third-party resources keep the terms of their sources, which are listed in `data/README_DATA.md`.

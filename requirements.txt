@@ -1,0 +1,6 @@
+# Python packages for scripts/plot_figures.py (versions used for the published figures).
+# rsvg-convert (librsvg) is also needed for Figure 1. scripts/response_model.py additionally needs PyTorch.
+plotly==5.24.1
+kaleido==0.2.1
+pandas==3.1.1
+numpy==2.5.5

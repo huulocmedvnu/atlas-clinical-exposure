@@ -125,7 +125,7 @@ fn one_sample(d: &[f64]) -> Option<Chg> { if d.len() < 3 { return None } let n =
 fn welch(a: &[f64], b: &[f64]) -> Option<Chg> { if a.len() < 3 || b.len() < 3 { return None } let (na, nb) = (a.len() as f64, b.len() as f64); let (va, vb) = (var(a) / na, var(b) / nb);
     let t = (mean(a) - mean(b)) / (va + vb).sqrt(); if !t.is_finite() { return None } let df = (va + vb).powi(2) / (va * va / (na - 1.0) + vb * vb / (nb - 1.0)); Some(Chg { lfc: mean(a) - mean(b), t, p: t_two_sided(t, df) }) }
 
-type Sig = HashMap<u8, HashMap<String, (u32, u32, f64, u32)>>; // dose index -> gene -> up, down, median log2FC, cell lines
+type Sig = HashMap<u8, BTreeMap<String, (u32, u32, f64, u32)>>; // dose index -> gene -> up, down, median log2FC, cell lines
 fn load_sig(path: &str, drug: &str, sig: &mut Sig) -> Result<()> {
     for l in gz_lines(path)?.lines().skip(1) { let l = l?; let f: Vec<&str> = l.split('\t').collect(); if f[0] != drug { continue }
         let d: f64 = f[1].parse()?; let k = if d < 0.2 { 0 } else if d < 2.0 { 1 } else { 2 };

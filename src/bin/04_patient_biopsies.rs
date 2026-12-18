@@ -96,11 +96,16 @@ fn main() -> Result<()> {
       let mut sum: BTreeMap<String, Vec<f64>> = BTreeMap::new();
       for l in it { let f: Vec<&str> = l.split('\t').collect(); if f.len() < h.len() { continue } let e = sum.entry(unq(f[0])).or_insert_with(|| vec![0.0; h.len() - 1]); for c in 1..h.len() { let v = num(f[c]); if v.is_finite() { e[c - 1] += v } } }
       let tot: Vec<f64> = (0..h.len() - 1).map(|c| sum.values().map(|v| v[c]).sum()).collect();
-      let m = Mat { ids: sum.keys().cloned().collect(), cols: h[1..].iter().map(|s| unq(s)).collect(), x: sum.values().map(|v| (0..v.len()).map(|c| v[c] / tot[c] * 1e6).collect()).collect() };
+      // Libraries that the depositors flagged as excluded from analysis under "qc status" are left out.
+      let (sh, _) = series(&format!("{bd}/GSE341672_series_matrix.txt.gz"))?; let qc = chars(&sh, "qc status")?;
+      let lib: Vec<String> = sh["!Sample_description"].iter().find(|v| v[0].starts_with("Library name:")).ok_or(anyhow!("no library names"))?.iter().map(|x| x.splitn(2, ':').nth(1).unwrap_or("").trim().to_string()).collect();
+      let drop: HashSet<&str> = lib.iter().zip(&qc).filter(|(_, q)| q.starts_with("excluded")).map(|(l, _)| l.as_str()).collect();
+      let keep: Vec<usize> = (1..h.len()).filter(|&c| !drop.contains(unq(h[c]).as_str())).collect();
+      let m = Mat { ids: sum.keys().cloned().collect(), cols: keep.iter().map(|&c| unq(h[c])).collect(), x: sum.values().map(|v| keep.iter().map(|&c| v[c - 1] / tot[c - 1] * 1e6).collect()).collect() };
       let pid: Vec<String> = m.cols.iter().map(|c| c.split('_').next().unwrap().to_string()).collect(); let tp: Vec<String> = m.cols.iter().map(|c| c.splitn(2, '_').nth(1).unwrap_or("").to_string()).collect();
-      let (g, n) = paired(&m, &pid, &tp, "B", "OT1", None, true); coh.push(("olaparib", "olaparib", "GSE341672, breast, 14 days, sequencing batch differs by time point", g, n)); }
+      let (g, n) = paired(&m, &pid, &tp, "B", "OT1", None, true); coh.push(("olaparib", "olaparib", "GSE341672, breast, 14 days, sequencing batch differs by time point, flagged baseline libraries excluded", g, n)); }
     // Tahoe signatures
-    let mut sig: HashMap<(String, u8), HashMap<String, (u32, u32, f64, u32)>> = HashMap::new();
+    let mut sig: HashMap<(String, u8), BTreeMap<String, (u32, u32, f64, u32)>> = HashMap::new(); // genes in sorted order, sums are then identical between runs
     let want: HashSet<&str> = coh.iter().map(|c| c.1).collect();
     let sig_txt = if sg.ends_with(".gz") { gz(sg)? } else { std::fs::read_to_string(sg)? };
     for l in sig_txt.lines().skip(1) { let f: Vec<&str> = l.split('\t').collect(); if !want.contains(f[0]) { continue }
@@ -155,7 +160,7 @@ fn main() -> Result<()> {
             tj.insert(nt.to_string(), Value::Object(e)); }
         r.insert("top".into(), Value::Object(tj));
         // hallmark set scores: mean over set genes minus mean over all genes, in vitro (median log2FC, genes in >= 10 lines) and in patients (paired t)
-        { let prof = |k: u8| -> HashMap<&String, f64> { sig[&(drug.to_string(), k)].iter().filter(|(x, v)| v.3 >= 10 && g.contains_key(*x)).map(|(x, v)| (x, v.2)).collect() };
+        { let prof = |k: u8| -> BTreeMap<&String, f64> { sig[&(drug.to_string(), k)].iter().filter(|(x, v)| v.3 >= 10 && g.contains_key(*x)).map(|(x, v)| (x, v.2)).collect() };
           let (p0, p2) = (prof(0), prof(2)); let common: Vec<&String> = p0.keys().filter(|x| p2.contains_key(**x)).cloned().collect(); let nall = common.len() as f64;
           let (m0, m2, mt) = (common.iter().map(|x| p0[x]).sum::<f64>() / nall, common.iter().map(|x| p2[x]).sum::<f64>() / nall, common.iter().map(|x| g[*x].t).sum::<f64>() / nall);
           let mut sc: Vec<(&String, f64, f64, f64)> = vec![];

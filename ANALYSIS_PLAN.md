@@ -85,11 +85,13 @@ Sensitivity
   if the AUROC at 5 uM is at or above that at 0.05 uM with P < 0.05.
 
 ## 7. Agreement with patient tumours
-- Cohorts with paired samples before and during single-agent treatment: GSE119262 everolimus,
-  GSE192464 afatinib, GSE93204 palbociclib (day 15 against day 1 of cycle 1) and anastrozole,
-  GSE153470 anastrozole, GSE58837 sunitinib, GSE341672 olaparib. Patient change = mean
-  within-patient difference. The olaparib cohort (sequencing batch coincides with time point)
-  and the second anastrozole comparison are reported separately.
+- Cohorts with paired samples before and during treatment: GSE119262 everolimus,
+  GSE192464 afatinib, GSE93204 palbociclib (day 15 against day 1 of cycle 1, palbociclib added
+  to continued anastrozole) and anastrozole, GSE153470 anastrozole, GSE58837 sunitinib,
+  GSE341672 olaparib. Patient change = mean within-patient difference. The olaparib cohort
+  (sequencing batch coincides with time point) and the second anastrozole comparison are
+  reported separately. In GSE341672 the five baseline libraries flagged by the depositors as
+  excluded from analysis are left out (49 of 54 pairs).
 - For all primary compounds the lowest atlas dose exceeds unbound Cmax, so that the comparison
   is between doses. Low-dose signature: DE at 0.05 uM. High-dose signature: DE at 5 uM and at
   neither lower dose. A gene enters a signature if DE with the same sign in >= 3 cell lines.

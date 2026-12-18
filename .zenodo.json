@@ -9,7 +9,7 @@
    "orcid": "0009-0009-1810-010X"
   }
  ],
- "description": "Rust code, analysis plan, curated clinical pharmacokinetic tables, result tables, figure source data and an exposure tier table of 456 compound and dose conditions for the comparison of the doses used in the single-cell perturbation atlases Tahoe-100M and sci-Plex 3 with the plasma concentrations reached in patients.",
+ "description": "Rust code, analysis plan, curated clinical pharmacokinetic tables, result tables, figure source data and an exposure tier table of 456 compound and dose conditions for the comparison of the doses used in the single-cell perturbation atlases Tahoe-100M and sci-Plex 3 with the plasma concentrations reached in patients. The code is released under the MIT licence. The data tables created in this study are released under CC0 1.0 (file LICENSE-DATA).",
  "keywords": [
   "single-cell RNA sequencing",
   "drug perturbation",
@@ -17,5 +17,6 @@
   "unbound concentration",
   "Tahoe-100M",
   "sci-Plex"
- ]
+ ],
+ "notes": "Licence: MIT for the code, CC0 1.0 for the data tables created in this study (LICENSE-DATA). Files derived from third-party resources keep the terms of their sources (data/README_DATA.md)."
 }
