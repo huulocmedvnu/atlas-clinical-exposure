@@ -7,6 +7,20 @@
    "name": "Tran, Thai Huu Loc",
    "affiliation": "Hong Hung Hospital",
    "orcid": "0009-0009-1810-010X"
+  },
+  {
+   "name": "Le, Van Thanh",
+   "affiliation": "My Duc Hospital",
+   "orcid": "0000-0002-7757-1042"
+  },
+  {
+   "name": "Nguyen, Cong Khanh",
+   "affiliation": "University of Medicine and Pharmacy at Ho Chi Minh City"
+  },
+  {
+   "name": "Nguyen, Thi Van",
+   "affiliation": "Chonnam National University",
+   "orcid": "0009-0009-4255-2480"
   }
  ],
  "description": "Rust code, analysis plan, curated clinical pharmacokinetic tables, result tables, figure source data and an exposure tier table of 456 compound and dose conditions for the comparison of the doses used in the single-cell perturbation atlases Tahoe-100M and sci-Plex 3 with the plasma concentrations reached in patients. The code is released under the MIT licence. The data tables created in this study are released under CC0 1.0 (file LICENSE-DATA).",
