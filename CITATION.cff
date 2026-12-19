@@ -11,8 +11,8 @@ authors:
 repository-code: "https://github.com/huulocmedvnu/atlas-clinical-exposure"
 license: MIT
 doi: 10.5281/zenodo.25389878
-version: 1.2.2
-date-released: 2026-12-18
+version: 1.2.3
+date-released: 2026-12-19
 keywords:
   - single-cell RNA sequencing
   - drug perturbation

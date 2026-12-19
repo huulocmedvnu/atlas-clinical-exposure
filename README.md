@@ -39,14 +39,15 @@ atlas release and are flagged in the column `in_de_results`. Different salt form
   - `07_tahoe_profiles.rs` (additional analysis, not reported in the article) log2 fold changes of the Hallmark genes for every Tahoe-100M contrast, read from Hugging Face.
   - `08_single_cell_cohorts.rs` (additional analysis, not reported in the article) single-cell patient cohorts: counts summed over malignant cells per sample and agreement with the atlas signatures.
 - `scripts/response_model.py` (additional analysis, not reported in the article) response model by exposure tier and after removal of tiers from training (PyTorch).
-- `scripts/plot_figures.py` Figures 1 to 6 and their source data. `scripts/download_data.sh` public input files.
+- `scripts/plot_figures.py` Figures 1 to 6 and their source data. `scripts/plot_schematics.py` schematics of the
+  computational steps (Supplementary Figures 1 to 6). `scripts/download_data.sh` public input files.
   `scripts/match_liston_davis.py` and `scripts/curate_pk_tables.py` document how the tables in `data/pk` were derived.
   `scripts/check_results.py` compares regenerated results with the committed ones.
 - `data/pk/` curated Cmax and protein binding, mechanism classes and inert reference compounds. `data/gene_sets/` Hallmark gene sets.
   `data/processed/` compact inputs. `data/README_DATA.md` sources and checksums.
 - `results/` tier table, `table1` to `table3` CSV files, `figure_source_data/`, `metrics/` (all statistics per analysis),
   `final_metrics.json` (the three together) and `supporting/` (per-compound and per-contrast tables).
-- `figures/` Figures 1 to 6 as PDF.
+- `figures/` Figures 1 to 6 and Supplementary Figures 1 to 6 as PDF.
 
 ## Running
 
@@ -60,6 +61,7 @@ scripts/download_data.sh             # patient cohorts from GEO, about 150 MB
 python3 scripts/check_results.py     # compares the new results with the committed ones
 pip install -r requirements.txt
 python3 scripts/plot_figures.py
+python3 scripts/plot_schematics.py
 ```
 
 `./run_all.sh` without an argument skips the reading of the Tahoe-100M table.
